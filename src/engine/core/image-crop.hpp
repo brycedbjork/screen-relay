@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace relay {
@@ -19,8 +20,12 @@ struct CropRect {
 
 /** Whether the rectangle is non-empty and lies entirely inside a frame of this size. */
 inline bool validCrop(const CropRect& rect, int frame_width, int frame_height) {
-  return rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= frame_width &&
-         rect.y + rect.height <= frame_height;
+  if (rect.width <= 0 || rect.height <= 0 || rect.x < 0 || rect.y < 0 || frame_width < 0 || frame_height < 0)
+    return false;
+  // Compute the far edges in 64 bits so x + width cannot overflow the signed 32-bit range.
+  const int64_t right = int64_t(rect.x) + int64_t(rect.width);
+  const int64_t bottom = int64_t(rect.y) + int64_t(rect.height);
+  return right <= int64_t(frame_width) && bottom <= int64_t(frame_height);
 }
 
 /**
@@ -28,10 +33,16 @@ inline bool validCrop(const CropRect& rect, int frame_width, int frame_height) {
  * once, so a 2x conversion never loses or duplicates a column between adjacent requests.
  */
 inline CropRect pointsToPixels(int x, int y, int width, int height, double scale) {
-  const int left = int(std::llround(double(x) * scale));
-  const int top = int(std::llround(double(y) * scale));
-  const int right = int(std::llround(double(x + width) * scale));
-  const int bottom = int(std::llround(double(y + height) * scale));
+  // Convert in 64 bits and clamp before narrowing; a caller may hand in coordinates near the int limits.
+  const auto clamp = [](int64_t value) -> int {
+    if (value < int64_t(std::numeric_limits<int>::min())) return std::numeric_limits<int>::min();
+    if (value > int64_t(std::numeric_limits<int>::max())) return std::numeric_limits<int>::max();
+    return int(value);
+  };
+  const int left = clamp(std::llround(double(x) * scale));
+  const int top = clamp(std::llround(double(y) * scale));
+  const int right = clamp(std::llround((double(x) + double(width)) * scale));
+  const int bottom = clamp(std::llround((double(y) + double(height)) * scale));
   return {left, top, right - left, bottom - top};
 }
 

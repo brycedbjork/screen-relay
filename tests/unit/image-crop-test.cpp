@@ -1,6 +1,7 @@
 #include "core/image-crop.hpp"
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -35,6 +36,12 @@ int main() {
   require(!relay::validCrop(rect(-1, 0, 2, 1), width, height), "a negative origin is invalid");
   require(!relay::validCrop(rect(3, 0, 2, 1), width, height), "a rect past the right edge is invalid");
   require(!relay::validCrop(rect(0, 2, 1, 2), width, height), "a rect past the bottom edge is invalid");
+  const int huge = std::numeric_limits<int>::max();
+  require(!relay::validCrop(rect(huge, 0, huge, 1), width, height), "x + width must not overflow into a valid rect");
+  require(!relay::validCrop(rect(0, huge, 1, huge), width, height), "y + height must not overflow into a valid rect");
+  require(!relay::validCrop(rect(0, 0, huge, 1), width, height), "a huge width is invalid");
+  const auto clamped = relay::pointsToPixels(huge, 0, 1, 1, 2.0);
+  require(clamped.x == std::numeric_limits<int>::max() && clamped.width <= 0, "point conversion clamps instead of overflowing");
 
   const auto cropped = relay::cropBgra(frame.data(), stride, rect(1, 1, 2, 2));
   require(cropped.size() == 2 * 2 * 4, "crop size");

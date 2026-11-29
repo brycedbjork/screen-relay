@@ -1,5 +1,6 @@
 #include "backends/macos/clip-recorder.hpp"
 #include "backends/macos/frame-tap.hpp"
+#include "core/clip-id.hpp"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
 #import <Foundation/Foundation.h>
@@ -8,6 +9,7 @@
 #include <cstring>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -48,15 +50,23 @@ struct Clip {
 
 std::mutex registryMutex;
 std::map<std::string, std::shared_ptr<Clip>> clips;
-std::atomic<uint64_t> nextId{1};
 
+std::mutex directoryMutex;
+std::string sessionDirectory;
+
+/// A private directory for this process's clips; mkdtemp creates it with mode 0700.
 std::string clipDirectory() {
+  std::lock_guard<std::mutex> lock(directoryMutex);
+  if (!sessionDirectory.empty()) return sessionDirectory;
   std::error_code error;
-  const auto dir = std::filesystem::temp_directory_path(error) / "screen-relay-clips";
+  const auto base = std::filesystem::temp_directory_path(error);
   if (error) return {};
-  std::filesystem::create_directories(dir, error);
-  if (error) return {};
-  return dir.string();
+  std::string pattern = (base / "screen-relay-clips.XXXXXX").string();
+  std::vector<char> buffer(pattern.begin(), pattern.end());
+  buffer.push_back('\0');
+  if (!mkdtemp(buffer.data())) return {};
+  sessionDirectory.assign(buffer.data());
+  return sessionDirectory;
 }
 
 size_t recordingClips() {
@@ -196,7 +206,15 @@ std::string startClip(const ClipRequest& request, std::string& error) {
   }
 
   @autoreleasepool {
-    const std::string id = "clip" + std::to_string(nextId++);
+    std::string id;
+    {
+      std::lock_guard<std::mutex> lock(registryMutex);
+      do {
+        uint8_t bytes[16] = {};
+        arc4random_buf(bytes, sizeof(bytes));
+        id = clipId(bytes, sizeof(bytes));
+      } while (clips.count(id));
+    }
     const std::string path = directory + "/" + id + ".mp4";
     std::error_code removeError;
     std::filesystem::remove(path, removeError);
