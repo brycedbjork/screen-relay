@@ -52,6 +52,7 @@ constexpr double pixels_per_inch = 128.0;
 
 std::mutex ownerMutex;
 CGVirtualDisplay* owned = nil;
+CGVirtualDisplayDescriptor* ownerDescriptor = nil;
 dispatch_queue_t ownerQueue = nil;
 NSArray* ownerModes = nil;
 id ownerTerminationHandler = nil;
@@ -144,6 +145,7 @@ uint32_t createVirtualDisplay(const VirtualDisplaySpec& spec, std::string& error
       std::fprintf(stderr, "Virtual display terminated\n");
     } copy];
     descriptor.terminationHandler = ownerTerminationHandler;
+    ownerDescriptor = descriptor;
     CGVirtualDisplay* display = [[CGVirtualDisplay alloc] initWithDescriptor:descriptor];
     if (!display) {
       error = "Creating the virtual display failed";
@@ -181,6 +183,7 @@ uint32_t createVirtualDisplay(const VirtualDisplaySpec& spec, std::string& error
 void destroyVirtualDisplay() {
   std::lock_guard<std::mutex> lock(ownerMutex);
   owned = nil;
+  ownerDescriptor = nil;
   ownerQueue = nil;
   ownerModes = nil;
   ownerTerminationHandler = nil;
