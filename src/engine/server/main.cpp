@@ -92,7 +92,8 @@ int main(int argc, char** argv) {
   double recoveryDue = 0;
   const auto recoveryCheck = [&]() {
     std::string error = s.streams[0]->capture.error();
-    if (relay::terminalCaptureError(error)) {
+    const bool display_changed = relay::displayIdentityError(error) && !s.owned_virtual_display;
+    if (relay::terminalCaptureError(error) || display_changed) {
       std::cerr << "Capture worker failed: " << error << '\n';
       return false;
     }
