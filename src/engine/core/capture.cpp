@@ -492,6 +492,19 @@ struct CaptureEncoder::Impl {
 CaptureEncoder::CaptureEncoder(Publish publish, CaptureSettings settings, CaptureSourceFactory factory, PublishCursor cursor)
     : impl_(std::make_unique<Impl>(std::move(publish), settings, std::move(factory), std::move(cursor))) {}
 CaptureEncoder::~CaptureEncoder() { stop(); }
+bool CaptureEncoder::restart(std::string& error) {
+  stop();
+  {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->sequence = 0;
+    impl_->acknowledged = 0;
+    impl_->window = 1;
+    impl_->paused = false;
+    impl_->admit_until_us = 0;
+  }
+  return start(error);
+}
+
 bool CaptureEncoder::start(std::string& error) {
   auto& i = *impl_;
   std::unique_lock<std::mutex> lock(i.mutex);

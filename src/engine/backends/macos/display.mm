@@ -56,6 +56,7 @@ Display findDisplay() {
   throw std::runtime_error((chosen.empty() ? "Main display not found" : "Display " + chosen + " not found") +
                            "; online displays: " + names);
 }
+void selectDisplay(uint32_t id) { chosen = std::to_string(id); }
 /// Checks screen capture and event posting permissions, requests each missing one once, and validates --output.
 bool initializeNativeBackend(NativeOptions& options) {
   chosen = options.output;
