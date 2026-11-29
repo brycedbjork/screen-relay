@@ -106,7 +106,10 @@ int main(int argc, char** argv) {
     if (decision.status == relay::RecoveryStatus::reboot_recommended) s.reboot_recommended = true;
     if (decision.status == relay::RecoveryStatus::recovering) {
       std::string failure;
-      if (decision.tier == 2 && s.owned_virtual_display) {
+      if (decision.tier == 1) {
+        // Start a fresh stream even if a screenshot source still holds the old shared capture.
+        relay::macos::resetCapture();
+      } else if (decision.tier == 2 && s.owned_virtual_display) {
         // Release the stream on the old display before WindowServer creates the replacement; an active capture
         // on the display being replaced keeps the new one from settling at its mode.
         relay::macos::resetCapture();

@@ -123,7 +123,7 @@ class SharedCapture {
     static std::weak_ptr<SharedCapture> current;
     std::lock_guard<std::mutex> lock(mutex);
     auto existing = current.lock();
-    if (!existing || existing->failed()) {
+    if (!existing || existing->failed() || existing->retired()) {
       if (existing) existing->stop();
       existing = std::make_shared<SharedCapture>();
       existing->start();
@@ -162,6 +162,10 @@ class SharedCapture {
     std::lock_guard<std::mutex> lock(state->mutex);
     return !state->failure.empty();
   }
+  /// Marks this capture as replaced, so a source created later starts a new stream even if another consumer
+  /// still holds this one.
+  void retire() { retired_ = true; }
+  bool retired() const { return retired_; }
   void start() {
     @autoreleasepool {
       auto contentResult = std::make_shared<ContentResult>();
@@ -229,6 +233,7 @@ class SharedCapture {
   RelayCaptureOutput* output = nil;
   dispatch_queue_t queue = nil;
   dispatch_source_t timer = nil;
+  std::atomic<bool> retired_{false};
 };
 
 /// Provides frames and damage notifications to one capture consumer.
@@ -340,7 +345,10 @@ void resetCapture() {
     capture = SharedCapture::live.lock();
     SharedCapture::live.reset();
   }
-  if (capture) capture->stop();
+  if (capture) {
+    capture->retire();
+    capture->stop();
+  }
   std::lock_guard<std::mutex> lock(tapStateMutex);
   tapState.reset();
 }
