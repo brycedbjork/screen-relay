@@ -493,14 +493,38 @@ CaptureEncoder::CaptureEncoder(Publish publish, CaptureSettings settings, Captur
     : impl_(std::make_unique<Impl>(std::move(publish), settings, std::move(factory), std::move(cursor))) {}
 CaptureEncoder::~CaptureEncoder() { stop(); }
 bool CaptureEncoder::restart(std::string& error) {
-  stop();
+  struct Session {
+    uint32_t generation = 0, sequence = 0, acknowledged = 0;
+    unsigned window = 1;
+    uint64_t bitrate = 0, admit_until_us = 0;
+    bool paused = false, active = false;
+  } saved;
   {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    impl_->sequence = 0;
-    impl_->acknowledged = 0;
-    impl_->window = 1;
-    impl_->paused = false;
-    impl_->admit_until_us = 0;
+    saved.generation = impl_->generation;
+    saved.sequence = impl_->sequence;
+    saved.acknowledged = impl_->acknowledged;
+    saved.window = impl_->window;
+    saved.bitrate = impl_->bitrate;
+    saved.paused = impl_->paused;
+    saved.admit_until_us = impl_->admit_until_us;
+    saved.active = impl_->active;
+  }
+  stop();
+  {
+    // Keep the viewer's session across the restart: generation, last sequence and flow-control state are what
+    // admission and acknowledgements are keyed on.
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->generation = saved.generation;
+    impl_->sequence = saved.sequence;
+    impl_->acknowledged = saved.acknowledged;
+    impl_->window = saved.window;
+    impl_->bitrate = saved.bitrate;
+    impl_->paused = saved.paused;
+    impl_->admit_until_us = saved.admit_until_us;
+    impl_->active = saved.active;
+    ++impl_->revision;
+    impl_->wake();
   }
   return start(error);
 }
