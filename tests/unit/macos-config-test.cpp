@@ -52,6 +52,7 @@ Ace unknownAce(acl_tag_t tag) {
 
 /// Parses engine options with the macOS backend and no viewer check.
 bool parsesVirtualDisplay(std::initializer_list<const char*> options, relay::Config& config) {
+  config = relay::Config{};
   std::vector<std::string> args{"relay-engine", "--backend", "macos", "--check"};
   for (const char* option : options) args.emplace_back(option);
   std::vector<char*> argv;
