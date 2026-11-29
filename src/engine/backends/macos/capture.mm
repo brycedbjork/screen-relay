@@ -100,6 +100,7 @@ struct CaptureState {
   std::vector<TapEntry> taps;
   std::mutex telemetryMutex;
   CaptureTelemetry telemetry;
+  std::atomic<bool> retired{false};
   bool haveFrame = false;
   std::string failure;
 
@@ -164,7 +165,10 @@ class SharedCapture {
   }
   /// Marks this capture as replaced, so a source created later starts a new stream even if another consumer
   /// still holds this one.
-  void retire() { retired_ = true; }
+  void retire() {
+    retired_ = true;
+    if (auto current = state) current->retired = true;
+  }
   bool retired() const { return retired_; }
   void start() {
     @autoreleasepool {
@@ -262,6 +266,7 @@ class MacCapture final : public CaptureSource {
   WaitHandle fd() const override { return ready.handle(); }
   std::pair<int, int> dimensions() const override { return {width, height}; }
   PixelFormat pixelFormat() const override { return PixelFormat::BGRA; }
+  bool stale() const override { return state->retired.load(); }
   bool drainDamage() override {
     std::lock_guard<std::mutex> lock(mutex);
     ready.consume();
