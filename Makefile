@@ -43,7 +43,7 @@ ENGINE_SRCS = $(CORE_SRCS) $(wildcard src/engine/server/*.cpp) $(BACKEND_SRCS)
 HEADERS = $(wildcard src/engine/*/*.hpp src/engine/backends/linux/*.hpp) $(foreach dir,$(BACKEND_DIRS),$(wildcard src/engine/backends/$(dir)/*.hpp))
 
 WAYLAND_PROTOCOLS = wlr-data-control-unstable-v1 wlr-screencopy-unstable-v1 wlr-virtual-pointer-unstable-v1 virtual-keyboard-unstable-v1
-.PHONY: all deps install test test-color test-flow test-capture-bucket test-cpu-budget test-capture-telemetry test-recovery-policy test-surface-budget test-image-crop test-screenshot-query test-clip-id test-clip-request test-virtual-display-spec test-png-fit test-input test-backend test-server test-keymap test-macos-keys clean FORCE
+.PHONY: all deps install test test-color test-flow test-capture-bucket test-cpu-budget test-capture-errors test-capture-telemetry test-recovery-policy test-surface-budget test-image-crop test-screenshot-query test-clip-id test-clip-request test-virtual-display-spec test-png-fit test-input test-backend test-server test-keymap test-macos-keys clean FORCE
 all: relay-engine
 
 ifeq ($(HAS_WAYLAND),wayland)
@@ -123,6 +123,13 @@ build/capture-telemetry-test: tests/unit/capture-telemetry-test.cpp src/engine/c
 
 test-capture-telemetry: build/capture-telemetry-test
 	./build/capture-telemetry-test
+
+build/capture-errors-test: tests/unit/capture-errors-test.cpp src/engine/core/capture-errors.hpp
+	mkdir -p build
+	$(CXX) -Isrc/engine $(CXXFLAGS) tests/unit/capture-errors-test.cpp -o $@
+
+test-capture-errors: build/capture-errors-test
+	./build/capture-errors-test
 
 build/recovery-policy-test: tests/unit/recovery-policy-test.cpp src/engine/core/recovery-policy.hpp
 	mkdir -p build
@@ -222,7 +229,7 @@ build/macos-keys-test: tests/unit/macos-keys-test.cpp src/engine/backends/macos/
 test-macos-keys: build/macos-keys-test
 	./build/macos-keys-test
 
-test: test-color test-flow test-capture-bucket test-cpu-budget test-capture-telemetry test-recovery-policy test-surface-budget test-image-crop test-screenshot-query test-clip-id test-clip-request test-virtual-display-spec test-png-fit test-input test-backend test-server $(if $(HAS_WAYLAND),test-keymap) $(if $(filter macos,$(BACKENDS)),test-macos-keys)
+test: test-color test-flow test-capture-bucket test-cpu-budget test-capture-errors test-capture-telemetry test-recovery-policy test-surface-budget test-image-crop test-screenshot-query test-clip-id test-clip-request test-virtual-display-spec test-png-fit test-input test-backend test-server $(if $(HAS_WAYLAND),test-keymap) $(if $(filter macos,$(BACKENDS)),test-macos-keys)
 
 clean:
 	rm -rf build relay-engine

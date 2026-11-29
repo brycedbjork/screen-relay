@@ -5,6 +5,7 @@
 #include "backends/macos/display.hpp"
 #include "backends/macos/health.hpp"
 #include "backends/macos/virtual-display.hpp"
+#include "core/capture-errors.hpp"
 #include "core/recovery-policy.hpp"
 #include <chrono>
 #endif
@@ -91,7 +92,7 @@ int main(int argc, char** argv) {
   double recoveryDue = 0;
   const auto recoveryCheck = [&]() {
     std::string error = s.streams[0]->capture.error();
-    if (!error.empty() && (error.find("permission") != std::string::npos || error.find("Permission") != std::string::npos)) {
+    if (relay::terminalCaptureError(error)) {
       std::cerr << "Capture worker failed: " << error << '\n';
       return false;
     }
