@@ -493,6 +493,13 @@ CaptureEncoder::CaptureEncoder(Publish publish, CaptureSettings settings, Captur
     : impl_(std::make_unique<Impl>(std::move(publish), settings, std::move(factory), std::move(cursor))) {}
 CaptureEncoder::~CaptureEncoder() { stop(); }
 bool CaptureEncoder::restart(std::string& error) {
+  auto& i = *impl_;
+  {
+    std::lock_guard<std::mutex> lock(i.mutex);
+    i.stopping = true;
+    i.wake();
+  }
+  if (i.worker.joinable()) i.worker.join();
   struct Session {
     uint32_t generation = 0, sequence = 0, acknowledged = 0;
     unsigned window = 1;
@@ -500,31 +507,21 @@ bool CaptureEncoder::restart(std::string& error) {
     bool paused = false, active = false;
   } saved;
   {
-    std::lock_guard<std::mutex> lock(impl_->mutex);
-    saved.generation = impl_->generation;
-    saved.sequence = impl_->sequence;
-    saved.acknowledged = impl_->acknowledged;
-    saved.window = impl_->window;
-    saved.bitrate = impl_->bitrate;
-    saved.paused = impl_->paused;
-    saved.admit_until_us = impl_->admit_until_us;
-    saved.active = impl_->active;
-  }
-  stop();
-  {
-    // Keep the viewer's session across the restart: generation, last sequence and flow-control state are what
-    // admission and acknowledgements are keyed on.
-    std::lock_guard<std::mutex> lock(impl_->mutex);
-    impl_->generation = saved.generation;
-    impl_->sequence = saved.sequence;
-    impl_->acknowledged = saved.acknowledged;
-    impl_->window = saved.window;
-    impl_->bitrate = saved.bitrate;
-    impl_->paused = saved.paused;
-    impl_->admit_until_us = saved.admit_until_us;
-    impl_->active = saved.active;
-    ++impl_->revision;
-    impl_->wake();
+    // Snapshot only after the worker has joined: a frame finishing while the stop is observed may still bump
+    // the sequence, and restoring an older value would make the next frame reuse a sequence number.
+    std::lock_guard<std::mutex> lock(i.mutex);
+    saved.generation = i.generation;
+    saved.sequence = i.sequence;
+    saved.acknowledged = i.acknowledged;
+    saved.window = i.window;
+    saved.bitrate = i.bitrate;
+    saved.paused = i.paused;
+    saved.admit_until_us = i.admit_until_us;
+    saved.active = i.generation != 0;
+    i.stopping = false;
+    i.active = saved.active;
+    ++i.revision;
+    i.wake();
   }
   return start(error);
 }
