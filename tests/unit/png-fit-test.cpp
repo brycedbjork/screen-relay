@@ -176,6 +176,41 @@ int main() {
     require(decoded.width == res.width && decoded.height == res.height, "decoded scaled PNG mismatch");
   }
 
+  {
+    // Verify encoded_compact triggers when level-1 PNG slightly exceeds max_bytes
+    // and level-6 shrinks it under the cap without downscaling.
+    const int w = 640, h = 360;
+    std::vector<uint8_t> tex(size_t(w) * size_t(h) * 4u);
+    uint64_t state = 0x123456789abcdef0ULL;
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        const uint64_t v = state * 0x2545F4914F6CDD1DULL;
+        uint8_t* p = tex.data() + (size_t(y) * size_t(w) + size_t(x)) * 4u;
+        // Repeated small palette + noise gives level-6 a measurable win over level-1.
+        p[0] = uint8_t(((x / 4) * 17 + (v & 0x07)) & 0xff);
+        p[1] = uint8_t(((y / 4) * 13 + ((v >> 8) & 0x07)) & 0xff);
+        p[2] = uint8_t((((x + y) / 4) * 11 + ((v >> 16) & 0x07)) & 0xff);
+        p[3] = 255;
+      }
+    }
+    const FrameView view{tex.data(), w * 4, w, h, PixelFormat::BGRA, 0, 0};
+    std::vector<uint8_t> filtered, fast_png, compact_png;
+    std::string err;
+    png_detail::buildAdaptiveFilteredRgb(view.data, view.stride, w, h, view.format, filtered);
+    require(png_detail::compressFilteredToPng(filtered, w, h, Z_BEST_SPEED, fast_png, err), "fast encode failed");
+    require(png_detail::compressFilteredToPng(filtered, w, h, Z_DEFAULT_COMPRESSION, compact_png, err),
+            "compact encode failed");
+    require(compact_png.size() < fast_png.size(), "expected compact zlib to shrink textured frame");
+    const size_t cap = compact_png.size() + (fast_png.size() - compact_png.size()) / 2u;
+    require(fast_png.size() <= cap + cap / 6u, "test fixture fast PNG should sit within 1/6 margin of cap");
+    const auto res = encodeBoundedPng(view, cap);
+    require(res.ok() && res.state == PngFitState::encoded_compact, "expected encoded_compact within 1/6 margin");
+    require(res.width == w && res.height == h && res.png.size() <= cap, "compact PNG dimensions/size mismatch");
+  }
+
   std::puts("png fit state machine checks passed");
   return 0;
 }
