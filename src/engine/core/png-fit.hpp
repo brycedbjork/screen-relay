@@ -164,7 +164,7 @@ inline PngFitResult encodeBoundedPng(const FrameView& view, size_t max_bytes = 8
 
   std::vector<uint8_t> png;
   std::string err;
-  if (!png_detail::compressFilteredToPng(filtered, view.width, view.height, Z_DEFAULT_COMPRESSION, png, err)) {
+  if (!png_detail::compressFilteredToPng(filtered, view.width, view.height, Z_BEST_SPEED, png, err)) {
     result.error = err;
     return result;
   }
@@ -176,16 +176,19 @@ inline PngFitResult encodeBoundedPng(const FrameView& view, size_t max_bytes = 8
     return result;
   }
 
-  if (!png_detail::compressFilteredToPng(filtered, view.width, view.height, Z_BEST_COMPRESSION, png, err)) {
-    result.error = err;
-    return result;
-  }
-  if (png.size() <= max_bytes) {
-    result.state = PngFitState::encoded_compact;
-    result.width = view.width;
-    result.height = view.height;
-    result.png = std::move(png);
-    return result;
+  // Only retry full-res with heavier zlib when fast compression was close enough to fit.
+  if (png.size() <= max_bytes + max_bytes / 6u) {
+    if (!png_detail::compressFilteredToPng(filtered, view.width, view.height, Z_DEFAULT_COMPRESSION, png, err)) {
+      result.error = err;
+      return result;
+    }
+    if (png.size() <= max_bytes) {
+      result.state = PngFitState::encoded_compact;
+      result.width = view.width;
+      result.height = view.height;
+      result.png = std::move(png);
+      return result;
+    }
   }
 
   int cur_w = view.width;
@@ -206,8 +209,8 @@ inline PngFitResult encodeBoundedPng(const FrameView& view, size_t max_bytes = 8
     scaleRgbaFrame(view.data, view.stride, view.width, view.height, scaled_rgba.data(), cur_w * 4, cur_w, cur_h);
     png_detail::buildAdaptiveFilteredRgb(scaled_rgba.data(), cur_w * 4, cur_w, cur_h, view.format, filtered);
     const int level = (attempt == 3 || (cur_w <= min_frame_width && cur_h <= min_frame_height))
-        ? Z_BEST_COMPRESSION
-        : Z_DEFAULT_COMPRESSION;
+        ? Z_DEFAULT_COMPRESSION
+        : Z_BEST_SPEED;
     if (!png_detail::compressFilteredToPng(filtered, cur_w, cur_h, level, png, err)) {
       result.error = err;
       return result;
