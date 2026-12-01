@@ -34,6 +34,7 @@ export type SessionArgs = HostArgs & {
   bind?: string;
   resolution: string;
   fps: number;
+  streamScale?: number;
   bitrateMin: number;
   bitrateStart: number;
   bitrateMax: number;
@@ -340,6 +341,7 @@ export class Session {
     const bind = this.args.bind || '127.0.0.1';
     let token: string | null = null;
     const engineCommand = [engine, '--bind', bind, '--port', String(this.args.port), '--fps', String(this.args.fps), '--bitrate-min', String(this.args.bitrateMin), '--bitrate-start', String(this.args.bitrateStart), '--bitrate-max', String(this.args.bitrateMax)];
+    if (this.args.streamScale !== undefined && this.args.streamScale < 1) engineCommand.push('--stream-scale', String(this.args.streamScale));
     engineCommand.push('--backend', backend);
     const viewer = join(LAUNCHER_DIR, '..', 'viewer');
     if (!existsSync(join(dirname(engine), 'viewer')) && existsSync(join(viewer, 'viewer.js'))) engineCommand.push('--viewer-dir', viewer);
