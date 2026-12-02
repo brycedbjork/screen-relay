@@ -384,7 +384,9 @@ export class Session {
         const message = JSON.parse(line);
         if (message.ready === true && message.pid === pid) {
           const client = createClient({
-            url: where.url, token: where.token ?? undefined, certificate: where.certificate ?? undefined, connect: where.connect ?? undefined, timeout: 3000, signal: this.args.signal,
+            // A 4K display's screenshot takes more than 3 s to encode as PNG on some Macs (a Mac mini
+            // on a 3840x2160 dummy display); with 3 s every probe timed out and the session never got ready.
+            url: where.url, token: where.token ?? undefined, certificate: where.certificate ?? undefined, connect: where.connect ?? undefined, timeout: 15000, signal: this.args.signal,
           });
           const image = Buffer.from(await client.screenshot());
           if (!image.subarray(0, 8).equals(PNG)) return false;
